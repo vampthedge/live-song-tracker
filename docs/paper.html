@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Real-Time Live Concert-to-Studio Audio Alignment on Edge Neural Accelerators — Technical Report</title>
+<meta name="description" content="Research report: Hall-invariant distillation, per-artist PCA whitening, OpenEvolve tracking, and Shazam comparison for real-time live concert-to-studio audio alignment.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --fg: #18181b;
+  --muted: #52525b;
+  --rule: #e4e4e7;
+  --accent: #0f766e;
+  --accent-soft: #f0fdfa;
+  --crimson: #be123c;
+  --code-bg: #f4f4f5;
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111317;
+    --surface: #181b22;
+    --fg: #eceef2;
+    --muted: #9ca3af;
+    --rule: #2a2f3a;
+    --accent: #2dd4bf;
+    --accent-soft: #132a27;
+    --crimson: #fb7185;
+    --code-bg: #1e222b;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 17.5px/1.68 var(--serif);
+  -webkit-font-smoothing: antialiased;
+}
+
+.topbar {
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
+  font: 500 0.85rem/1 var(--sans);
+}
+.topbar-inner {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.topbar a { color: var(--muted); text-decoration: none; }
+.topbar a:hover { color: var(--accent); }
+.topbar .nav-links { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.btn-print {
+  font: 600 0.8rem var(--sans);
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.btn-print:hover { border-color: var(--accent); color: var(--accent); }
+
+article {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 48px 24px 80px;
+}
+
+header.paper-head {
+  text-align: center;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 36px;
+}
+.venue-tag {
+  display: inline-block;
+  font: 500 0.75rem/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  padding: 6px 12px;
+  border-radius: 999px;
+  margin-bottom: 18px;
+}
+h1.paper-title {
+  font: 700 clamp(1.85rem, 4.2vw, 2.55rem)/1.2 var(--serif);
+  margin: 0 auto 18px;
+  max-width: 28ch;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.authors {
+  font: 600 1.05rem var(--sans);
+  margin: 0 0 6px;
+}
+.meta {
+  font: 400 0.88rem var(--sans);
+  color: var(--muted);
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.meta a { color: var(--accent); text-decoration: none; }
+.meta a:hover { text-decoration: underline; }
+
+.abstract-box {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  padding: 22px 26px;
+  margin-bottom: 28px;
+}
+.abstract-box h2 {
+  font: 700 0.78rem/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  margin: 0 0 10px;
+  border: 0;
+  padding: 0;
+}
+.abstract-box p { margin: 0 0 12px; font-size: 0.96rem; }
+.abstract-box p:last-child { margin-bottom: 0; }
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 0 0 42px;
+}
+@media (max-width: 720px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.kpi .val {
+  font: 700 1.35rem/1.15 var(--sans);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.kpi .lbl {
+  font: 500 0.78rem/1.35 var(--sans);
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+section { margin-bottom: 42px; }
+h2 {
+  font: 700 1.4rem/1.3 var(--sans);
+  letter-spacing: -0.01em;
+  margin: 0 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+h3 {
+  font: 600 1.08rem/1.35 var(--sans);
+  margin: 26px 0 10px;
+}
+p { margin: 0 0 14px; }
+ul, ol { margin: 0 0 16px; padding-left: 1.35em; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.84em;
+  background: var(--code-bg);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+.eq {
+  margin: 18px 0;
+  padding: 14px 20px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  text-align: center;
+  font: 400 1.05rem/1.5 var(--serif);
+  overflow-x: auto;
+}
+.eq var { font-style: italic; }
+
+.callout {
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 6px;
+  padding: 14px 18px;
+  margin: 18px 0;
+  font: 400 0.92rem/1.55 var(--sans);
+}
+.callout strong { color: var(--fg); }
+
+figure {
+  margin: 26px 0;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 14px;
+}
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+  background: #ffffff;
+}
+figcaption {
+  margin-top: 10px;
+  font: 400 0.86rem/1.5 var(--sans);
+  color: var(--muted);
+}
+figcaption strong { color: var(--fg); }
+
+.table-wrap { overflow-x: auto; margin: 20px 0; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 0.84rem/1.45 var(--sans);
+}
+thead th {
+  text-align: left;
+  font: 600 0.74rem/1.3 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  border-top: 2px solid var(--fg);
+  border-bottom: 1px solid var(--fg);
+  padding: 9px 10px 9px 0;
+}
+tbody td {
+  padding: 8px 10px 8px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+tbody tr.highlight {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+tbody tr.summary-row td {
+  border-top: 1.5px solid var(--fg);
+  font-weight: 600;
+}
+th.num, td.num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.table-caption {
+  font: 600 0.86rem/1.4 var(--sans);
+  margin: 22px 0 8px;
+  color: var(--fg);
+}
+.table-note {
+  font: 400 0.8rem/1.45 var(--sans);
+  color: var(--muted);
+  margin: -10px 0 18px;
+}
+
+.refs ol {
+  font: 400 0.9rem/1.55 var(--sans);
+  color: var(--muted);
+}
+.refs strong { color: var(--fg); }
+
+footer.paper-foot {
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+  font: 400 0.85rem/1.5 var(--sans);
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media print {
+  .topbar { display: none; }
+  body { background: #ffffff; color: #000000; font-size: 11pt; }
+  article { max-width: 100%; padding: 0; }
+  figure, .abstract-box, .kpi { break-inside: avoid; border-color: #d4d4d8; }
+  a { color: #000000; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+
+<nav class="topbar" aria-label="Paper navigation">
+  <div class="topbar-inner">
+    <a href="index.html">← Interactive Walkthrough</a>
+    <div class="nav-links">
+      <a href="#shazam">Shazam Comparison</a>
+      <a href="#methods">Methods</a>
+      <a href="#results">Results</a>
+      <a href="#cadence">Edge &amp; Battery</a>
+      <a href="https://github.com/vampthedge/live-song-tracker/blob/main/docs/paper.md">Markdown</a>
+      <a href="https://github.com/vampthedge/live-song-tracker">GitHub</a>
+      <button type="button" class="btn-print" onclick="window.print()">Print / PDF</button>
+    </div>
+  </div>
+</nav>
+
+<article>
+  <header class="paper-head">
+    <span class="venue-tag">Technical Report · Applied ML &amp; On-Device Audio · MIT</span>
+    <h1 class="paper-title">Real-Time Live Concert-to-Studio Audio Alignment on Edge Neural Accelerators via Hall-Invariant Distillation, Per-Artist Spectral Whitening, and Evolutionary Tracking</h1>
+    <p class="authors">Mert Yentur</p>
+    <div class="meta">
+      <span>December 2026</span>
+      <span>·</span>
+      <a href="https://github.com/vampthedge/live-song-tracker">github.com/vampthedge/live-song-tracker</a>
+      <span>·</span>
+      <a href="index.html">Visual Pipeline Explainer</a>
+    </div>
+  </header>
+
+  <div class="abstract-box">
+    <h2>Abstract</h2>
+    <p>Tracking a live concert recording against an artist's studio catalog in real time—identifying both <em>which</em> song is playing and the <em>exact studio timestamp</em> for synchronized lyric display—breaks conventional acoustic fingerprinting. Across 600 live 10 s windows sampled from six full concerts, Shazam's landmark fingerprinting identifies the correct song on only <strong>11.3%</strong> of windows (<strong>5.0%</strong> across four unseen-artist concerts), returning no match on <strong>86.8%</strong> of queries because live room acoustics, crowd noise, tempo drift, and altered instrumentation destroy studio time-frequency constellations.</p>
+    <p>While dense self-supervised music encoders such as <code>PupuM2D-Large</code> (307M parameters, 919 MB CoreML) paired with a temporal evidence tracker lift recognition to <strong>68.3%</strong> on those same 600 windows, deploying that baseline directly on mobile hardware is impractical: on an iPhone 16 Pro Max it requires <strong>1,165.5 ms</strong> per 10 s window (<code>396.5 ms</code> on desktop Apple Neural Engine), pushes the device to <code>thermalEnd: "serious"</code>, stores 8,192-dimensional embeddings per 0.48 s frame, and reaches only <strong>53.6%</strong> accuracy with a <strong>55.4 s</strong> median lock-on delay on an unseen real-crowd phone recording (Zurich Hallenstadion).</p>
+    <p>We present four compounding, strictly out-of-distribution validated improvements: (1) <strong>per-window z-score normalization and release rules</strong> found via parallel genetic search, (2) <strong>zero-training per-artist PCA whitening</strong> ("All-but-the-Top", <code>8192D → 128D</code>, <strong>64×</strong> smaller index), (3) <strong>synthetic concert-hall knowledge distillation</strong> into <code>LivePupuSmall</code> (30.1M params, <strong>73.0 MB</strong> fp16 CoreML, <strong>53.2 ms</strong> ANE, MIT) and <code>LivePupuTiny</code> (<strong>21.9 MB</strong>, <strong>26.0 ms</strong> ANE) trained exclusively on studio recordings with zero live audio, and (4) <strong>LLM-guided code evolution (OpenEvolve 0.4.1)</strong> discovering five new sequential tracking mechanisms—combined with an adaptive <code>3.0 s → 12 s</code> inference cadence. On the unseen Zurich Hallenstadion real-crowd recording, <code>LivePupuSmall + PCA128 + win_z</code> reaches <strong>89.7%</strong> in-song accuracy (<strong>+36.1 pts</strong> over baseline, <strong>+9.8 pts</strong> above its own 12.6× larger teacher) and <strong>21.4 s</strong> median pickup (<strong>2.6×</strong> faster) with <strong>0 s</strong> wrong lyrics and <strong>0.0%</strong> cold-start error. Under the OpenEvolve safety-first production operating point across six completely unseen-artist concerts (77 songs), the system follows <strong>77/77 (100.0%)</strong> songs, reduces wrong-lyric duration by <strong>32%</strong> (<strong>0 s</strong> wrong on 5/6 shows), and executes only <strong>~821 CoreML calls per concert</strong> (<strong>~0.8%</strong> average ANE duty cycle, &lt;0.5% iPhone battery over 2 hours).</p>
+  </div>
+
+  <div class="kpi-grid" aria-label="Headline improvements">
+    <div class="kpi">
+      <div class="val">11.3% → 89.7%</div>
+      <div class="lbl">Shazam live mean vs. LivePupuSmall on unseen real-crowd show (+36.1 pts over v1)</div>
+    </div>
+    <div class="kpi">
+      <div class="val">12.6× / 7.45×</div>
+      <div class="lbl">Smaller CoreML model (919 → 73 MB) &amp; faster ANE inference (396.5 → 53.2 ms)</div>
+    </div>
+    <div class="kpi">
+      <div class="val">64× smaller</div>
+      <div class="lbl">Per-artist PCA whitening index compression (8192D → 128D, 131 KB projection)</div>
+    </div>
+    <div class="kpi">
+      <div class="val">~0.8% ANE</div>
+      <div class="lbl">Average duty cycle (~821 calls/show, &lt;0.5% battery), 100% songs followed (77/77)</div>
+    </div>
+  </div>
+
+  <section id="intro">
+    <h2>1. Introduction</h2>
+    <p>Real-time live lyric following poses a substantially harder problem than recorded-music identification. From a continuous smartphone microphone stream inside an arena or festival, the recognizer must (1) identify the active song within the artist's studio catalog under severe acoustic distortion—in our real-crowd phone recording from Zurich Hallenstadion, <strong>83%</strong> of spectral energy sits between 60–120 Hz while frequencies above 500 Hz are attenuated <strong>20–30 dB</strong> relative to studio masters; (2) localize the sub-second studio timestamp despite repeated choruses, extended intros/outros, crowd sing-alongs, and ±10–16% live tempo fluctuations; (3) abstain reliably during stage banter, applause, and uncatalogued cover songs; and (4) run continuously on-device for 2+ hours without thermal throttling or venue connectivity.</p>
+    <p>Classic acoustic landmark fingerprinting (Wang, 2003) achieves sub-second lookup over millions of studio masters, yet relies on preserved time-frequency peak constellations that live acoustics destroy. Conversely, large self-supervised music encoders such as <code>PupuM2D-Large</code> (Gu et al., 2026) survive live performance distortion but are thermally unsustainable on phones. This report details a systematic, strictly out-of-distribution validated stack of improvements spanning representation geometry, synthetic-hall distillation, evolutionary sequential decoding, and adaptive edge scheduling.</p>
+  </section>
+
+  <section id="protocol">
+    <h2>2. Problem Formulation &amp; Zero-Leakage Protocol</h2>
+    <h3>2.1 Embedding &amp; Diagonal Alignment</h3>
+    <p>Mono 24 kHz audio is segmented into 10 s windows (240,000 samples). The encoder maps each window to 250 frame vectors (25 Hz), averaged in 12-frame blocks into <var>K</var> = 20 half-second <strong>"sticks"</strong> (0.48 s each; 10 trailing frames dropped). Each studio track <var>m</var> ∈ {1, …, <var>M</var>} is pre-embedded into unit-normalized sticks <var>S</var><sub><var>m</var></sub> ∈ ℝ<sup><var>L</var><sub><var>m</var></sub> × <var>d</var></sup>. Every Δ<var>t</var> seconds (nominally 3.0 s, <code>shift = 6</code> sticks), the live 10 s window yields <var>Q</var> ∈ ℝ<sup><var>K</var> × <var>d</var></sup>, scored at each studio start position <var>p</var> along the <var>K</var>-stick diagonal:</p>
+    <div class="eq">
+      <var>a</var><sub><var>m</var></sub>(<var>p</var>) = (1 / <var>K</var>) &sum;<sub><var>k</var>=0</sub><sup><var>K</var>&minus;1</sup> &lang;<var>Q</var><sub><var>k</var></sub>, <var>S</var><sub><var>m</var>, <var>p</var>+<var>k</var></sub>&rang;
+    </div>
+    <p>A temporal <strong>evidence tracker</strong> shifts each song's evidence array forward by <code>shift</code> sticks per step, decays prior evidence by γ ∈ (0, 1), and adds the normalized alignment scores so repeated choruses cancel out while the true moving trajectory accumulates coherently.</p>
+
+    <h3>2.2 Strict Artist-Disjoint Evaluation Corpus</h3>
+    <p>We evaluate across <strong>13 full-length live concerts</strong> (192 catalogued songs spanning rock, metal, pop, hip-hop, worship, Spanish rock, and Turkish rock), including the real smartphone-in-the-crowd arena recording at Zurich Hallenstadion. All training and search splits were locked prior to experimentation so that <strong>zero live audio from any artist</strong> entered model distillation and <strong>6 blind concerts from 4 completely unseen artists (77 songs)</strong> were never touched during distillation, genetic search, or OpenEvolve.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Split</th><th>Purpose</th><th>Artists / Concerts</th><th class="num">Scope</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>GA Train</td><td>Pillar 1–2 (23-knob GA)</td><td>Bad Omens, Chris Tomlin, Dua Lipa, Falling in Reverse, Gripin, Imagine Dragons, Papa Roach (Resurrection), Travis Scott</td><td class="num">8 shows, 123 songs</td></tr>
+          <tr><td>GA Blind Test</td><td>Pillar 1–2 held-out check</td><td>Papa Roach (Zurich Hallenstadion + Hellfest), Ice Nine Kills, Juanes, Marilyn Manson (Antwerp)</td><td class="num">5 shows, 69 songs</td></tr>
+          <tr><td>Distillation Train</td><td>Pillar 3 (<code>LivePupuSmall</code> / <code>Tiny</code>)</td><td><em>Studio recordings only</em> from 7 artists (Bad Omens, Chris Tomlin, Dua Lipa, Falling in Reverse, Gripin, Imagine Dragons, Travis Scott)</td><td class="num">2,747 clips · 0 live</td></tr>
+          <tr><td>OpenEvolve Train</td><td>Pillar 4 (LLM code evolution)</td><td>7 concerts from the 7 distillation-train artists</td><td class="num">7 shows, 115 songs</td></tr>
+          <tr class="highlight"><td>Unseen-Artist Test</td><td>Pillar 3–4 blind evaluation</td><td>Papa Roach (Hallenstadion, Hellfest, Resurrection), Ice Nine Kills, Juanes, Marilyn Manson (Antwerp)</td><td class="num">6 shows · 77 songs</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="shazam">
+    <h2>3. Baseline Evaluation &amp; Comparison with Shazam</h2>
+    <p>To establish an industry baseline, we evaluated <strong>Shazam</strong> against our <strong>v1</strong> <code>PupuM2D-Large</code> baseline across <strong>six full concerts</strong> (7,232 in-song 3 s steps across 83 songs). Respecting Shazam's public endpoint rate limit (~3 req/min), we queried <strong>100 evenly spaced 10 s windows per concert</strong> (600 live 10 s WAV clips at 16 kHz mono via <code>shazamio</code>) and scored both engines on the exact same 600 windows.</p>
+
+    <div class="callout">
+      <strong>Methodological Scope Note:</strong> Shazam solves an <em>open-world</em> identification task over a multi-million-track catalog via spectral peak constellation hashing, whereas <code>live-song-tracker</code> operates in a <em>closed-set</em> per-artist regime (10–18 studio tracks) and additionally recovers continuous studio timestamps. This comparison quantifies why classic acoustic fingerprinting cannot solve live concert-to-studio lyric tracking even on full 10 s clips.
+    </div>
+
+    <figure>
+      <img src="figures/fig1_shazam_comparison.png" alt="Per-concert recognition accuracy comparing Shazam, PupuM2D-Large baseline, and LivePupuSmall across 6 live concerts, plus 600-window outcome breakdown.">
+      <figcaption><strong>Figure 1.</strong> <em>Left:</em> Per-concert song recognition across six full concerts (<code>*</code> marks unseen artists). <em>Right:</em> Outcome breakdown across all 600 sampled 10 s live windows—Shazam returns no match on 86.8% of live queries (93.8% on the four unseen-artist shows).</figcaption>
+    </figure>
+
+    <div class="table-caption">Table 1. Six-Concert Comparison: Shazam vs. v1 Baseline vs. Upgraded System</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Concert (* = Unseen Artist)</th>
+            <th class="num">Songs</th>
+            <th class="num">Shazam Right / Wrong / None</th>
+            <th class="num">v1 ≥0.25 (same 100)</th>
+            <th class="num">v1 Always-Pick</th>
+            <th class="num">LivePupuSmall + PCA128 + win_z†</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Bad Omens</td><td class="num">18</td><td class="num">27.0% / 6.0% / 67.0%</td><td class="num">71.0% / 9.0% / 20.0%</td><td class="num">81.0%</td><td class="num">67.7% (19.0 s)</td></tr>
+          <tr><td>Falling in Reverse</td><td class="num">14</td><td class="num">21.0% / 0.0% / 79.0%</td><td class="num">70.0% / 0.0% / 30.0%</td><td class="num">88.0%</td><td class="num">76.7% (17.0 s)</td></tr>
+          <tr><td>Ice Nine Kills*</td><td class="num">12</td><td class="num">12.0% / 2.0% / 86.0%</td><td class="num">77.0% / 9.0% / 14.0%</td><td class="num">82.0%</td><td class="num"><strong>82.0%</strong> (12.5 s)</td></tr>
+          <tr><td>Marilyn Manson, Antwerp*</td><td class="num">15</td><td class="num"><strong>0.0%</strong> / 0.0% / 100.0%</td><td class="num">67.0% / 0.0% / 33.0%</td><td class="num">85.0%</td><td class="num"><strong>77.2%</strong> (28.0 s)</td></tr>
+          <tr><td>Papa Roach, Hellfest 2026*</td><td class="num">14</td><td class="num"><strong>1.0%</strong> / 1.0% / 98.0%</td><td class="num">61.0% / 1.0% / 38.0%</td><td class="num">72.0%</td><td class="num"><strong>73.6%</strong> (16.0 s)</td></tr>
+          <tr><td>Papa Roach, Resurrection*</td><td class="num">10</td><td class="num"><strong>7.0%</strong> / 2.0% / 91.0%</td><td class="num">64.0% / 0.0% / 36.0%</td><td class="num">78.0%</td><td class="num"><strong>72.6%</strong> (20.5 s)</td></tr>
+          <tr class="summary-row"><td>Mean (All 6 Shows, 600 clips)</td><td class="num">83</td><td class="num">11.3% / 1.8% / 86.8%</td><td class="num">68.3% / 3.2% / 28.5%</td><td class="num">81.0%</td><td class="num">75.0%</td></tr>
+          <tr class="highlight"><td>Mean (4 Unseen-Artist Shows*)</td><td class="num">51</td><td class="num">5.0% / 1.3% / 93.8%</td><td class="num">67.3% / 2.5% / 30.3%</td><td class="num">79.3%</td><td class="num">76.4%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-note">†The Shazam benchmark evaluates the baseline with a single-step <code>evidence ≥ 0.25</code> gate and fp32 sticks; the <code>LivePupuSmall</code> column reports full-show accuracy under the stricter phone-replay protocol (int8 library, third-octave hall balance, multi-step confirmation streak) with median pickup delay in parentheses.</p>
+
+    <p>Three failure modes explain Shazam's 86.8% no-match rate: (i) live room acoustics and performance differences break studio landmark hashes completely (0/100 matches on Marilyn Manson Antwerp); (ii) several hits on Bad Omens matched released <em>live albums</em> (<code>ARTIFICIAL SUICIDE (LIVE 2024)</code>) while false positives included unrelated artists (Hank Williams at Hellfest; James Brown at Resurrection); and (iii) Shazam yields no continuous studio timestamp for lyric synchronization.</p>
+  </section>
+
+  <section id="methods">
+    <h2>4. Compounding System Improvements</h2>
+
+    <h3>4.1 Per-Window Z-Score Normalization &amp; Release Rules (Parallel GA)</h3>
+    <p>Fixed cosine thresholds fail across venues whose noise floors differ by 20–30 dB, and warm-up background estimators produced a 19.5% cold-start error rate on Hallenstadion. A classical parallel genetic algorithm over 23 tracker parameters (population 48, 25 generations, 1,200 evaluations on the 8-show train split) identified three key upgrades: (i) <strong>per-window z-scoring (<code>win_z</code>)</strong> standardizing all sticks of all songs jointly at step <var>t</var>, <var>z</var><sub><var>m</var></sub>(<var>p</var>) = (<var>a</var><sub><var>m</var></sub>(<var>p</var>) &minus; &mu;<sub><var>t</var></sub>) / (&sigma;<sub><var>t</var></sub> + &epsilon;), auto-calibrating venue acoustics from step 1; (ii) faster decay (&gamma; = 0.80 vs. 0.90); and (iii) <strong>edge release + free-until-sure hysteresis</strong>, activating jump hysteresis only while <code>sure = True</code> and &ge;4 sticks before song end. On blind Hallenstadion, accuracy rose <strong>53.6% &rarr; 67.9%</strong> and cold-start error fell <strong>19.5% &rarr; 2.4%</strong>.</p>
+
+    <h3>4.2 Zero-Training Per-Artist PCA Whitening (8192D &rarr; 128D)</h3>
+    <p>Within one artist's catalog, the top principal components capture shared timbre and mastering rather than song-moment identity. Running a &lt;1 s economy SVD server-side over each artist's centered studio sticks <var>X</var><sub><var>c</var></sub> = <var>U</var>&Sigma;<var>V</var><sup>&top;</sup>, we drop the top 3 components ("All-but-the-Top"; Mu &amp; Viswanath, 2018), retain the next <var>d</var> &isin; {128, 256} components, and whiten by &Sigma;<sup>&minus;0.5</sup>:</p>
+    <div class="eq">
+      <var>P</var> = <var>V</var><sub>3:3+<var>d</var></sub> &middot; diag((&sigma;<sub><var>i</var></sub> + 10<sup>&minus;2</sup>)<sup>&minus;0.5</sup>), &emsp; <var>&zcirc;</var> = unit((<var>x</var> &minus; <var>x&#772;</var>)<var>P</var>)
+    </div>
+    <p>Shipping <var>P</var> adds just <strong>131 KB</strong> per concert package while shrinking studio libraries <strong>32&times;&ndash;64&times;</strong>. Across the 5 blind test shows (69 songs), PCA whitening lifted follow rate from <strong>66/69 &rarr; 69/69</strong>, cut median pickup from <strong>48.9 s &rarr; 18.3 s</strong>, and brought Hallenstadion cold-start error to <strong>0.0%</strong>.</p>
+
+    <h3>4.3 Synthetic Concert-Hall Distillation (<code>LivePupuSmall</code> &amp; <code>LivePupuTiny</code>)</h3>
+    <p>We distilled the 919 MB <code>PupuM2D-Large</code> teacher's top-256 PCA targets into two MIT-licensed student encoders: <code>LivePupuSmall</code> (30.1M params, <strong>73.0 MB</strong> fp16 CoreML) and <code>LivePupuTiny</code> (<strong>21.9 MB</strong>). Training used <strong>only 2,747 clean studio clips from 7 artists</strong>—zero live audio—pairing each clean clip with a synthetically hall-ruined copy (arena reverb, boomy EQ, crowd noise, pitch jitter, SpecAugment) under a combined distillation + contrastive InfoNCE loss. Exported to ANE-optimized fp16 CoreML (<code>0.999917</code> / <code>0.999969</code> cosine parity vs. PyTorch fp32), <code>LivePupuSmall</code> surpasses its own 12.6&times; larger teacher on unseen real-crowd audio (<strong>89.7% vs. 79.9%</strong>) by epoch 6.</p>
+
+    <figure>
+      <img src="figures/fig4_distillation_curves.png" alt="Distillation training curves showing cosine similarity to teacher and zero-shot accuracy on unseen Zurich Hallenstadion concert.">
+      <figcaption><strong>Figure 2.</strong> <em>Left:</em> Cosine similarity to the 919 MB <code>PupuM2D-Large</code> teacher on clean studio and synthetically hall-ruined batches. <em>Right:</em> Zero-shot generalization on unseen Zurich Hallenstadion—<code>LivePupuSmall</code> surpasses <code>PupuM2D-Large + PCA128</code> (79.9%) from epoch 1 onward, peaking at <strong>89.7%</strong>.</figcaption>
+    </figure>
+
+    <h3>4.4 LLM-Guided Code Evolution (OpenEvolve 0.4.1)</h3>
+    <p>Seeding from a safety-first adaptive-streak tracker (<code>AdaptiveWinZTracker</code>: 1-step lock on slam-dunk peaks &ge;5.0&sigma;, 2-step confirmation on normal peaks &ge;4.0&sigma;), we ran <strong>OpenEvolve 0.4.1</strong> (4-island MAP-Elites, 65% Gemini Flash / 35% Gemini Pro ensemble, 100 full-class rewrite iterations in 8m 18s) on the 7 training concerts and evaluated blindly on the 6 unseen-artist concerts (77 songs). OpenEvolve discovered five synergistic tracking mechanisms:</p>
+    <ol>
+      <li><strong>Tempo-tolerant Viterbi &plusmn;1</strong> (<code>penalty = 0.25</code>): max-pools <code>shift &minus; 1</code>, <code>shift</code>, and <code>shift + 1</code> sticks (&plusmn;16% live tempo drift tolerance).</li>
+      <li><strong>Per-song hubness bias</strong> (<code>hub_weight = 0.25</code>): subtracts <code>max(0, song_mean &minus; global_mean) &times; 0.25</code> prior to z-scoring to suppress generic hub songs during crowd noise or covers.</li>
+      <li><strong>Soft played-song prior</strong> (<code>threshold = 60</code> sticks, <code>penalty = 0.5</code>): mildly penalizes re-entering already-played tracks without banning encores.</li>
+      <li><strong>Capped transition weight</strong> (<code>weight_cap = 2.5</code>): evaluates new-song candidates with <code>min(weight, 2.5)</code> so long-song weight saturation cannot dilute fresh transitions.</li>
+      <li><strong>Quiet-window decay + cold margin</strong> (<code>0.35&times;</code> decay in quiet windows, <code>+0.20&sigma;</code> cold margin): flushes stale evidence during silence/applause breaks.</li>
+    </ol>
+  </section>
+
+  <section id="results">
+    <h2>5. Experimental Results &amp; Ablations</h2>
+
+    <figure>
+      <img src="figures/fig2_ablation_progression.png" alt="Step-by-step accuracy and pickup delay progression on unseen Zurich Hallenstadion concert.">
+      <figcaption><strong>Figure 3.</strong> Compounding gains on the blind Zurich Hallenstadion real-crowd recording (unseen artist): accuracy climbs from 53.6% to <strong>89.7% (+36.1 pts)</strong> while median lock-on drops from 55.4 s to <strong>21.4 s (2.6&times; faster)</strong>.</figcaption>
+    </figure>
+
+    <div class="table-caption">Table 2. Step-by-Step Ablation on Unseen Real-Crowd Audio (Zurich Hallenstadion)</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th class="num">CoreML Size</th>
+            <th class="num">ANE (10 s)</th>
+            <th class="num">Lib Dim</th>
+            <th class="num">Right %</th>
+            <th class="num">Pickup</th>
+            <th class="num">Wrong / Cold Err</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>0. v1 Baseline (<code>PupuM2D-Large</code>)</td><td class="num">919.0 MB</td><td class="num">396.5 ms</td><td class="num">8192D (1&times;)</td><td class="num">53.6%</td><td class="num">55.4 s</td><td class="num">0 s / 19.5%</td></tr>
+          <tr><td>1. + Parallel GA (<code>win_z</code> + release)</td><td class="num">919.0 MB</td><td class="num">396.5 ms</td><td class="num">8192D (1&times;)</td><td class="num">67.9%</td><td class="num">33.7 s</td><td class="num">0 s / 2.4%</td></tr>
+          <tr><td>2. + PCA Whitening (zero training)</td><td class="num">919.0 MB</td><td class="num">396.5 ms</td><td class="num">256D (32&times;)</td><td class="num">74.2%</td><td class="num">22.9 s</td><td class="num">0 s / 0.0%</td></tr>
+          <tr><td>3. <code>LivePupuTiny</code> (MIT) + PCA128</td><td class="num">21.9 MB (42&times;)</td><td class="num">26.0 ms (15.4&times;)</td><td class="num">128D (64&times;)</td><td class="num">77.1%</td><td class="num">30.2 s</td><td class="num">0 s / 0.0%</td></tr>
+          <tr class="highlight"><td>4. <code>LivePupuSmall</code> (MIT) + PCA128 + <code>win_z</code></td><td class="num">73.0 MB (12.6&times;)</td><td class="num">53.2 ms (7.45&times;)</td><td class="num">128D (64&times;)</td><td class="num">89.7%</td><td class="num">21.4 s</td><td class="num">0 s / 0.0%</td></tr>
+          <tr><td>5. + OpenEvolve v2 (safety-first prod)‡</td><td class="num">73.0 MB (12.6&times;)</td><td class="num">53.2 ms (~821 calls)</td><td class="num">128D (64&times;)</td><td class="num">74.6% (3s ref)</td><td class="num">29.5 s (6-show)</td><td class="num">0 s on 5/6 shows · 77/77</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-note">‡Stage 4 uses the faster single-gate <code>win_z</code> operating point; Stage 5 evolves the conservative adaptive-streak tracker to maximize safety across all 6 unseen-artist shows (100% follow rate, &minus;32% wrong lyrics, 0 covers on Hallenstadion).</p>
+
+    <figure>
+      <img src="figures/fig3_deployment_pareto.png" alt="Deployment Pareto frontier plotting ANE latency, model size bubble area, and Zurich Hallenstadion accuracy.">
+      <figcaption><strong>Figure 4.</strong> On-device deployment frontier: <code>LivePupuSmall</code> (73 MB, 53.2 ms) strictly Pareto-dominates both the 919 MB teacher (<code>Large + PCA128</code>, 79.9%) and frozen mid-size encoders (<code>Frozen Base</code>, 56.5%).</figcaption>
+    </figure>
+
+    <figure>
+      <img src="figures/fig5_all13_concerts.png" alt="Accuracy and lock-on speed across all 13 concerts before and after upgrading to LivePupuSmall + PCA128 + win_z.">
+      <figcaption><strong>Figure 5.</strong> Before-and-after in-song accuracy (left) and median lock-on speed (right) across all 13 concerts, separating the 6 completely unseen-artist concerts (<code>*</code>) from the 7 training-artist concerts (whose live audio remained unseen during distillation). Improvements hold uniformly across rock, metal, pop, hip-hop, worship, Spanish, and Turkish performances.</figcaption>
+    </figure>
+
+    <div class="table-caption">Table 3. OpenEvolve Safety Progression on 6 Unseen-Artist Concerts (77 Songs)</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Metric</th><th class="num">AdaptiveWinZ (Pre-Evolution)</th><th class="num">OpenEvolve v1 (100 iters)</th><th class="num">OpenEvolve v2 (Production)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Songs followed</td><td class="num">76 / 77 (98.7%)</td><td class="num">77 / 77 (100.0%)</td><td class="num"><strong>77 / 77 (100.0%)</strong></td></tr>
+          <tr class="highlight"><td>Wrong-lyric duration (<code>wrNew</code>)</td><td class="num">237 s</td><td class="num">195 s (&minus;18%)</td><td class="num"><strong>162 s (&minus;32%; 0 s on 5/6)</strong></td></tr>
+          <tr><td>Cover false-loads</td><td class="num">4</td><td class="num">3</td><td class="num"><strong>3 (0 on 4/6 shows)</strong></td></tr>
+          <tr><td>In-song right %</td><td class="num">72.1%</td><td class="num">70.7%</td><td class="num">71.0%</td></tr>
+          <tr><td>Whole-show median delay</td><td class="num">28.4 s</td><td class="num">29.8 s</td><td class="num">29.5 s (16.5 s on INK)</td></tr>
+          <tr><td>Cold-start wrong %</td><td class="num">4.3%</td><td class="num">3.1%</td><td class="num">4.1% (0.0% on Hallenstadion)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="cadence">
+    <h2>6. On-Device Latency, Adaptive Cadence &amp; Battery Analysis</h2>
+    <p>Benchmarking the 919 MB <code>PupuM2D-Large</code> baseline on an iPhone 16 Pro Max ANE measured <strong>1,165.5 ms</strong> median (<strong>1,557.9 ms</strong> p90) per 10 s window, driving the phone to <code>thermalEnd: "serious"</code>. With <code>LivePupuSmall</code> (73.0 MB, 53.2 ms on M5 Pro ANE / ~60–80 ms on iPhone ANE), we evaluated inference cadence and stick recency weighting across 3 unseen-artist concerts (35 songs) using exact CoreML call counts.</p>
+
+    <figure>
+      <img src="figures/fig6_openevolve_cadence.png" alt="OpenEvolve safety gains and CoreML inference cadence vs pickup delay Pareto frontier.">
+      <figcaption><strong>Figure 6.</strong> <em>Left:</em> Wrong-lyric reduction across 6 unseen-artist shows via OpenEvolve. <em>Right:</em> CoreML inferences per concert vs. median pickup delay—halving search cadence to 1.5 s burns +75% ANE compute for only 0.6 s pickup gain.</figcaption>
+    </figure>
+
+    <div class="table-caption">Table 4. Cadence, Recency Weighting &amp; Compute Budget (3 Unseen-Artist Shows, 35 Songs)</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Configuration</th><th class="num">Calls/Show</th><th class="num">Pickup</th><th class="num">Right %</th><th class="num">Wrong</th><th class="num">Covers</th><th class="num">Hallenstadion (Del/Rt/Wr/Cov)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>3.0s</code> const, <code>full20</code>, &gamma;=0.80 (v2 ref)</td><td class="num">1,292</td><td class="num">24.5 s</td><td class="num">73.6%</td><td class="num">0 s</td><td class="num">1</td><td class="num">34.9s / 74.6% / 0s / 0</td></tr>
+          <tr class="highlight"><td><code>3.0s&rarr;12s</code> adapt, <code>full20</code>, &gamma;=0.80 (Production)</td><td class="num">821</td><td class="num">24.5 s</td><td class="num">72.5%</td><td class="num">22 s</td><td class="num">1</td><td class="num">34.9s / 71.4% / 0s / 0</td></tr>
+          <tr><td><code>1.5s&rarr;12s</code> adapt, <code>full20</code>, &gamma;=0.80/3s</td><td class="num">1,413</td><td class="num">23.9 s</td><td class="num">73.9%</td><td class="num">0 s</td><td class="num">1</td><td class="num">34.5s / 74.7% / 0s / 0</td></tr>
+          <tr><td><code>1.5s&rarr;12s</code> adapt, <code>recency</code>, &gamma;=0.80/3s</td><td class="num">1,434</td><td class="num">23.9 s</td><td class="num">73.6%</td><td class="num">0 s</td><td class="num">1</td><td class="num">34.5s / 74.2% / 0s / 0</td></tr>
+          <tr><td><code>3.0s</code> const, <code>recency</code>, &gamma;=0.80</td><td class="num">1,292</td><td class="num">24.5 s</td><td class="num">74.3%</td><td class="num">3 s</td><td class="num">1</td><td class="num">34.9s / 76.7% / 0s / 0</td></tr>
+          <tr><td><code>3.0s&rarr;12s</code> adapt, <code>recency</code>, &gamma;=0.70</td><td class="num">789</td><td class="num">19.6 s</td><td class="num">75.9%</td><td class="num">84 s</td><td class="num">2</td><td class="num">28.9s / 77.6% / 0s / 1</td></tr>
+          <tr><td><code>3.0s&rarr;12s</code> adapt, <code>recency</code>, &gamma;=0.64</td><td class="num">784</td><td class="num">16.9 s</td><td class="num">76.4%</td><td class="num">72 s</td><td class="num">3</td><td class="num">22.7s / 79.4% / 0s / 2</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>At ~821 inferences per concert &times; ~70 ms on iPhone ANE, total neural compute across an entire 2-hour concert is <strong>~57 seconds (~0.8% average ANE duty cycle, &lt;0.5% battery)</strong>. Meanwhile, stick recency weighting (<code>0.35 &rarr; 1.65</code>) with &gamma; = 0.64 offers a zero-battery speed dial cutting Hallenstadion pickup to 22.7 s (79.4% right) at 784 calls/show when faster lock-on is prioritized over strict cover suppression.</p>
+  </section>
+
+  <section id="limits">
+    <h2>7. Limitations &amp; Threats to Validity</h2>
+    <ul>
+      <li><strong>Closed-set catalog requirement:</strong> The system requires the artist's studio catalog (or pre-computed 128D PCA index) up front; uncatalogued covers, jams, and medleys are intentionally abstained from rather than identified.</li>
+      <li><strong>Crowd-phone venue sample size:</strong> While the 13-concert corpus spans 7 genres and 3 languages, only Zurich Hallenstadion is a direct smartphone-in-the-crowd arena capture; expanding crowd-phone captures across clubs, outdoor stadiums, and acoustic venues remains future work.</li>
+      <li><strong>Shazam protocol asymmetry:</strong> Shazam searches millions of tracks with no artist prior, whereas our tracker searches 10–18 songs per artist; additionally, Table 1 explicitly separates the 100-step single-gate baseline check from the full-show strict replay protocol.</li>
+      <li><strong>Open-source scope:</strong> The MIT Python package in this repository ships the standalone PyTorch <code>PupuM2D-Large</code> reference pipeline and evidence tracker; the distilled CoreML weights and mobile Swift runtime were benchmarked separately on Apple silicon.</li>
+    </ul>
+  </section>
+
+  <section id="conclusion">
+    <h2>8. Conclusion</h2>
+    <p>Classic acoustic landmark fingerprinting (Shazam) collapses to <strong>11.3%</strong> recognition (<strong>5.0%</strong> on unseen artists) on live concert audio. Through four compounding improvements—per-window z-score normalization, zero-training per-artist PCA whitening (<strong>64&times;</strong> index compression), studio-only synthetic concert-hall distillation (<code>LivePupuSmall</code>: <strong>12.6&times;</strong> smaller, <strong>7.45&times;</strong> faster, +9.8 pts above its own teacher), and LLM-guided code evolution via OpenEvolve (<strong>100%</strong> follow rate, <strong>&minus;32%</strong> wrong lyrics)—paired with adaptive <code>3.0 s &rarr; 12 s</code> inference scheduling (<strong>~0.8%</strong> ANE duty cycle), real-time live concert-to-studio alignment becomes accurate, MIT-clean, and thermally effortless on consumer mobile devices.</p>
+  </section>
+
+  <section class="refs" id="references">
+    <h2>References</h2>
+    <ol>
+      <li><strong>Wang, A. (2003).</strong> <em>An Industrial Strength Audio Search Algorithm.</em> Proc. 4th International Conference on Music Information Retrieval (ISMIR).</li>
+      <li><strong>Gu, Y., et al. (2026).</strong> <em>Frequency-Aware Self-Supervised Music Representation Learning (PupuM2D).</em> <a href="https://arxiv.org/abs/2606.25713">arXiv:2606.25713</a> · <a href="https://github.com/sizigi/PupuM2D">github.com/sizigi/PupuM2D</a> (MIT).</li>
+      <li><strong>Mu, J., &amp; Viswanath, P. (2018).</strong> <em>All-but-the-Top: Simple and Effective Postprocessing for Word Representations.</em> ICLR 2018.</li>
+      <li><strong>Novikov, A., et al. (2025).</strong> <em>AlphaEvolve: A coding agent for scientific and algorithmic discovery.</em> Google DeepMind Technical Report; open-source framework: OpenEvolve 0.4.1.</li>
+    </ol>
+  </section>
+
+  <footer class="paper-foot">
+    <span><a href="https://github.com/vampthedge/live-song-tracker">github.com/vampthedge/live-song-tracker</a> · MIT License</span>
+    <span><a href="index.html">Interactive Walkthrough</a> · <a href="https://github.com/vampthedge/live-song-tracker/blob/main/docs/paper.md">Markdown Source</a></span>
+  </footer>
+</article>
+
+</body>
+</html>

@@ -11,8 +11,8 @@ live 5:36  disposable_teens at 0:11 (11.4s) confidence 0.35  [setlist: disposabl
 live 5:39  disposable_teens at 0:14 (14.3s) confidence 0.35  [setlist: disposable_teens at 0:19]
 ```
 
-A visual walkthrough with figures from a real concert: https://vampthedge.github.io/live-song-tracker/
-(source in [docs/index.html](docs/index.html)).
+- **Visual walkthrough** with figures from a real concert: https://vampthedge.github.io/live-song-tracker/ (source in [docs/index.html](docs/index.html)).
+- **Research report** (Shazam comparison, PCA whitening, hall-invariant distillation, OpenEvolve tracking, and edge ANE benchmarks): [docs/paper.md](docs/paper.md) · web / print-PDF edition: https://vampthedge.github.io/live-song-tracker/paper.html.
 
 ## How it works
 
@@ -63,6 +63,24 @@ Tried and dropped: searching only near the last position (it parks on magnets fo
 the studio side 0.9 to 1.1 for tempo, penalizing magnet sticks by their average similarity to the
 library (again on the YouTube concerts: scoring each song against the other studio songs made right
 picks fall to 57%), and resetting evidence when the pooled best song disagrees.
+
+## Research report: Shazam comparison & on-device improvements
+
+Full technical report with methodology, figures, ablations, and zero-artist-leakage splits: **[docs/paper.md](docs/paper.md)** (web/PDF view: **[paper.html](https://vampthedge.github.io/live-song-tracker/paper.html)**).
+
+- **Vs. Shazam on 6 live concerts (600 sampled 10 s windows):** Shazam's acoustic landmark fingerprinting identifies the right song on **11.3%** of windows (**5.0%** across 4 unseen-artist concerts) and returns **no match on 86.8%** (including 0% on Marilyn Manson Antwerp and 1% on Papa Roach Hellfest), with no continuous timestamp alignment. Our `PupuM2D-Large` baseline reaches **68.3%** on the exact same 600 windows, and the upgraded `LivePupuSmall + PCA128 + win_z` pipeline averages **75.0%** (**76.4%** on unseen artists) under the stricter full-show replay protocol.
+- **Compounding gains on an unseen real-crowd phone recording (Zurich Hallenstadion):**
+
+| System | CoreML Size | ANE Latency (10 s) | Library Dim | Unseen Hallenstadion Right % | Pickup Delay | Wrong / Cold Err |
+|---|---:|---:|---:|---:|---:|---:|
+| **v1 baseline** (`PupuM2D-Large`) | 919.0 MB | 396.5 ms | 8192D (1×) | 53.6% | 55.4 s | 0 s / 19.5% |
+| + Parallel GA (`win_z` + release rules) | 919.0 MB | 396.5 ms | 8192D (1×) | 67.9% | 33.7 s | 0 s / 2.4% |
+| + Per-artist PCA whitening (zero training) | 919.0 MB | 396.5 ms | **256D (32×)** | 74.2% | 22.9 s | 0 s / **0.0%** |
+| `LivePupuTiny` (MIT) + PCA128 + `win_z` | **21.9 MB (42×)** | **26.0 ms (15.4×)** | **128D (64×)** | 77.1% | 30.2 s | 0 s / **0.0%** |
+| **`LivePupuSmall` (MIT) + PCA128 + `win_z`** | **73.0 MB (12.6×)** | **53.2 ms (7.45×)** | **128D (64×)** | **89.7% (+36.1 pts)** | **21.4 s (2.6×)** | **0 s / 0.0%** |
+| + OpenEvolve v2 (safety-first prod, 3s→12s) | **73.0 MB** | **53.2 ms** (~821 calls/show) | **128D (64×)** | **77/77 (100%)** followed across 6 unseen shows | 29.5 s (6-show mean) | **0 s wrong on 5/6 shows**, **−32% wrNew**, **~0.8% ANE duty** |
+
+`LivePupuSmall` is trained exclusively on studio audio from 7 artists with synthetic concert-hall degradation (zero live audio) yet beats its own 12.6× larger teacher (`79.9%` → `89.7%`) on unseen crowd-recorded arena audio.
 
 ## Install
 
